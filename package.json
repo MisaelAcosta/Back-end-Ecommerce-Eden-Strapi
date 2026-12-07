@@ -14,14 +14,16 @@
     "start": "strapi start",
     "strapi": "strapi",
     "upgrade": "npx @strapi/upgrade latest",
-    "upgrade:dry": "npx @strapi/upgrade latest --dry"
+    "upgrade:dry": "npx @strapi/upgrade latest --dry",
+    "prebuild": "node scripts/check-security-version.cjs",
+    "prestart": "node scripts/check-security-version.cjs"
   },
   "dependencies": {
-    "@strapi/plugin-cloud": "5.23.4",
-    "@strapi/plugin-users-permissions": "5.23.4",
-    "@strapi/provider-email-nodemailer": "^5.32.0",
-    "@strapi/provider-upload-cloudinary": "^5.39.0",
-    "@strapi/strapi": "5.23.4",
+    "@strapi/plugin-cloud": "5.65.0",
+    "@strapi/plugin-users-permissions": "5.65.0",
+    "@strapi/provider-email-nodemailer": "5.65.0",
+    "@strapi/provider-upload-cloudinary": "5.65.0",
+    "@strapi/strapi": "5.65.0",
     "better-sqlite3": "11.3.0",
     "fs-extra": "^10.0.0",
     "lucide-react": "^1.17.0",

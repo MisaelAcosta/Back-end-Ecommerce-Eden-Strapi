@@ -1,6 +1,7 @@
 // config/plugins.ts
 
 export default ({ env }) => ({
+  "users-permissions": { config: { jwt: { expiresIn: "1h" }, register: { allowedFields: [] } } },
   "order-dashboard": {
     enabled: true,
     resolve: "./src/plugins/order-dashboard",
@@ -10,6 +11,10 @@ export default ({ env }) => ({
     config: {
       provider: "nodemailer",
       providerOptions: {
+        disableFileAccess: true,
+        disableUrlAccess: true,
+        requireTLS: true,
+        tls: { rejectUnauthorized: true },
         host: env("SMTP_HOST", "smtp.gmail.com"),
         port: env.int("SMTP_PORT", 587),
         auth: {

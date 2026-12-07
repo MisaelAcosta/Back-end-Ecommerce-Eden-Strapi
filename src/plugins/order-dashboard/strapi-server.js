@@ -390,68 +390,6 @@ const updateOrderVersions = async (id, data) => {
   return currentOrder ? compactOrder(currentOrder) : null;
 };
 
-const sendMailboxCampaign = async ({ html, recipients, subject }) => {
-  for (const recipient of recipients) {
-    await strapi.plugin('email').service('email').send({
-      to: recipient.email,
-      subject,
-      html,
-    });
-  }
-};
-
-const getCampaignDateParts = ({ scheduledAt, scheduledDateValue, scheduledTime }) => {
-  if (scheduledDateValue) {
-    const [year, month, day] = String(scheduledDateValue).split('-').map((value) => Number(value));
-
-    return {
-      scheduledDay: day || scheduledAt.getDate(),
-      scheduledMonth: month || scheduledAt.getMonth() + 1,
-      scheduledYear: year || scheduledAt.getFullYear(),
-      scheduledTime: scheduledTime || `${String(scheduledAt.getHours()).padStart(2, '0')}:${String(scheduledAt.getMinutes()).padStart(2, '0')}`,
-    };
-  }
-
-  return {
-    scheduledDay: scheduledAt.getDate(),
-    scheduledMonth: scheduledAt.getMonth() + 1,
-    scheduledYear: scheduledAt.getFullYear(),
-    scheduledTime: scheduledTime || `${String(scheduledAt.getHours()).padStart(2, '0')}:${String(scheduledAt.getMinutes()).padStart(2, '0')}`,
-  };
-};
-
-const createMailboxCampaignHistory = async ({
-  audienceTab,
-  fileName,
-  recipientIds,
-  recipients,
-  scheduledAt,
-  scheduledDateValue,
-  scheduledTime,
-  selectionMode,
-  status,
-  subject,
-}) => {
-  const dateParts = getCampaignDateParts({ scheduledAt, scheduledDateValue, scheduledTime });
-
-  return strapi.db.query('api::mailbox-campaign.mailbox-campaign').create({
-    data: {
-      campaignName: subject,
-      subject,
-      scheduledAt,
-      ...dateParts,
-      audienceTab,
-      selectionMode,
-      recipientCount: recipients.length,
-      recipientIds,
-      recipientEmails: recipients.map((recipient) => recipient.email),
-      fileName,
-      status,
-      sentAt: status === 'sent' ? new Date() : null,
-    },
-  });
-};
-
 module.exports = () => ({
   controllers: {
     orders: {
@@ -624,118 +562,10 @@ module.exports = () => ({
         };
       },
       async sendCampaign(ctx) {
-        const body = ctx.request.body || {};
-        const html = String(body.html || '').trim();
-        const subject = String(body.subject || 'Promocion Eden').trim();
-        const scheduledAt = body.scheduledAt ? new Date(body.scheduledAt) : null;
-        const scheduledDateValue = String(body.scheduledDateValue || '').trim();
-        const scheduledTime = String(body.scheduledTime || '').trim();
-        const audienceTab = ['clients', 'subscribed'].includes(body.audienceTab) ? body.audienceTab : 'clients';
-        const selectionMode = String(body.selectionMode || 'Seleccionados').trim();
-        const fileName = String(body.fileName || '').trim();
-        const recipientIds = Array.isArray(body.recipientIds)
-          ? body.recipientIds.map((id) => Number(id)).filter(Boolean)
-          : [];
-
-        if (!html) {
-          return ctx.badRequest('Debes seleccionar un archivo HTML para enviar.');
-        }
-
-        if (recipientIds.length === 0) {
-          return ctx.badRequest('Debes seleccionar al menos un cliente.');
-        }
-
-        if (!scheduledAt || Number.isNaN(scheduledAt.getTime())) {
-          return ctx.badRequest('Debes seleccionar una fecha y hora valida.');
-        }
-
-        const users = await strapi.db.query('plugin::users-permissions.user').findMany({
-          where: {
-            id: { $in: recipientIds },
-            blocked: { $ne: true },
-          },
-          limit: 1000,
-        });
-        const recipients = users.filter((user) => user.email);
-
-        if (recipients.length === 0) {
-          return ctx.badRequest('No hay correos validos para enviar.');
-        }
-
-        if (scheduledAt && scheduledAt.getTime() > Date.now()) {
-          const delay = Math.min(scheduledAt.getTime() - Date.now(), 2147483647);
-          const campaignHistory = await createMailboxCampaignHistory({
-            audienceTab,
-            fileName,
-            recipientIds,
-            recipients,
-            scheduledAt,
-            scheduledDateValue,
-            scheduledTime,
-            selectionMode,
-            status: 'scheduled',
-            subject,
-          });
-
-          setTimeout(() => {
-            sendMailboxCampaign({ html, recipients, subject })
-              .then(() =>
-                strapi.db.query('api::mailbox-campaign.mailbox-campaign').update({
-                  where: { id: campaignHistory.id },
-                  data: {
-                    status: 'sent',
-                    sentAt: new Date(),
-                  },
-                })
-              )
-              .catch((error) => {
-                strapi.log.error('No se pudo enviar campana programada desde buzon.', error);
-                return strapi.db.query('api::mailbox-campaign.mailbox-campaign').update({
-                  where: { id: campaignHistory.id },
-                  data: {
-                    status: 'failed',
-                    errorMessage: error instanceof Error ? error.message : String(error),
-                  },
-                });
-              });
-          }, delay);
-
-          ctx.body = {
-            data: {
-              id: campaignHistory.id,
-              documentId: campaignHistory.documentId,
-              scheduled: true,
-              scheduledAt: scheduledAt.toISOString(),
-              total: recipients.length,
-            },
-          };
-          return;
-        }
-
-        await sendMailboxCampaign({ html, recipients, subject });
-        const campaignHistory = await createMailboxCampaignHistory({
-          audienceTab,
-          fileName,
-          recipientIds,
-          recipients,
-          scheduledAt,
-          scheduledDateValue,
-          scheduledTime,
-          selectionMode,
-          status: 'sent',
-          subject,
-        });
-
-        ctx.body = {
-          data: {
-            id: campaignHistory.id,
-            documentId: campaignHistory.documentId,
-            scheduled: false,
-            total: recipients.length,
-          },
-        };
+        return ctx.forbidden('Las campañas están deshabilitadas durante la recuperación de seguridad.');
       },
     },
+
     metrics: {
       async findSummary(ctx) {
         const requestedMonth = getMonthBounds(ctx.query?.year, ctx.query?.month);
@@ -864,7 +694,7 @@ module.exports = () => ({
           path: '/orders',
           handler: 'orders.findPaid',
           config: {
-            policies: ['admin::isAuthenticatedAdmin'],
+            policies: ['admin::isAuthenticatedAdmin', (ctx) => Boolean(ctx.state.user?.roles?.some((role) => role.code === 'strapi-super-admin'))],
           },
         },
         {
@@ -872,7 +702,7 @@ module.exports = () => ({
           path: '/orders/:id/complete-shipping',
           handler: 'orders.completeShipping',
           config: {
-            policies: ['admin::isAuthenticatedAdmin'],
+            policies: ['admin::isAuthenticatedAdmin', (ctx) => Boolean(ctx.state.user?.roles?.some((role) => role.code === 'strapi-super-admin'))],
           },
         },
         {
@@ -880,7 +710,7 @@ module.exports = () => ({
           path: '/orders/:id/completed',
           handler: 'orders.markCompleted',
           config: {
-            policies: ['admin::isAuthenticatedAdmin'],
+            policies: ['admin::isAuthenticatedAdmin', (ctx) => Boolean(ctx.state.user?.roles?.some((role) => role.code === 'strapi-super-admin'))],
           },
         },
         {
@@ -888,7 +718,7 @@ module.exports = () => ({
           path: '/warehouse',
           handler: 'warehouse.findInventory',
           config: {
-            policies: ['admin::isAuthenticatedAdmin'],
+            policies: ['admin::isAuthenticatedAdmin', (ctx) => Boolean(ctx.state.user?.roles?.some((role) => role.code === 'strapi-super-admin'))],
           },
         },
         {
@@ -896,7 +726,7 @@ module.exports = () => ({
           path: '/warehouse/:variantDocumentId',
           handler: 'warehouse.saveInventoryRow',
           config: {
-            policies: ['admin::isAuthenticatedAdmin'],
+            policies: ['admin::isAuthenticatedAdmin', (ctx) => Boolean(ctx.state.user?.roles?.some((role) => role.code === 'strapi-super-admin'))],
           },
         },
         {
@@ -904,7 +734,7 @@ module.exports = () => ({
           path: '/mailbox/recipients',
           handler: 'mailbox.findRecipients',
           config: {
-            policies: ['admin::isAuthenticatedAdmin'],
+            policies: ['admin::isAuthenticatedAdmin', (ctx) => Boolean(ctx.state.user?.roles?.some((role) => role.code === 'strapi-super-admin'))],
           },
         },
         {
@@ -912,7 +742,7 @@ module.exports = () => ({
           path: '/mailbox/send',
           handler: 'mailbox.sendCampaign',
           config: {
-            policies: ['admin::isAuthenticatedAdmin'],
+            policies: ['admin::isAuthenticatedAdmin', (ctx) => Boolean(ctx.state.user?.roles?.some((role) => role.code === 'strapi-super-admin'))],
           },
         },
         {
@@ -920,7 +750,7 @@ module.exports = () => ({
           path: '/metrics',
           handler: 'metrics.findSummary',
           config: {
-            policies: ['admin::isAuthenticatedAdmin'],
+            policies: ['admin::isAuthenticatedAdmin', (ctx) => Boolean(ctx.state.user?.roles?.some((role) => role.code === 'strapi-super-admin'))],
           },
         },
         {
@@ -928,7 +758,7 @@ module.exports = () => ({
           path: '/metrics/goals',
           handler: 'metrics.saveGoal',
           config: {
-            policies: ['admin::isAuthenticatedAdmin'],
+            policies: ['admin::isAuthenticatedAdmin', (ctx) => Boolean(ctx.state.user?.roles?.some((role) => role.code === 'strapi-super-admin'))],
           },
         },
       ],

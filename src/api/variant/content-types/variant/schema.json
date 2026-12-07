@@ -62,7 +62,8 @@
       "type": "relation",
       "relation": "oneToMany",
       "target": "api::order-item.order-item",
-      "mappedBy": "variant"
+      "mappedBy": "variant",
+      "private": true
     }
   }
 }

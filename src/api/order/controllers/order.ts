@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 /**
  * order controller
  */
@@ -92,31 +93,36 @@ function buildSaleEmail(order: OrderRecord) {
     .filter(Boolean)
     .join("\n");
 
-  const htmlItems = itemLines.length
-    ? itemLines.map((line) => `<li>${line.replace(/^- /, "")}</li>`).join("")
-    : "<li>Sin articulos registrados</li>";
-
-  const html = `
-    <div style="font-family:Arial,sans-serif;line-height:1.5;color:#111">
-      <h2>Nueva venta confirmada en Eden</h2>
-      <p><strong>Pedido:</strong> ${orderId}</p>
-      <p><strong>Fecha pago:</strong> ${paidAt}</p>
-      <p><strong>Cliente:</strong> ${order.customerName || "Sin nombre"}</p>
-      <p><strong>Telefono:</strong> ${order.phone || "Sin telefono"}</p>
-      <p><strong>Direccion:</strong> ${address || "Sin direccion"}</p>
-      <h3>Articulos</h3>
-      <ul>${htmlItems}</ul>
-      <p><strong>Subtotal:</strong> ${formatClp(order.subtotal)}</p>
-      <p><strong>Envio:</strong> ${formatClp(order.shippingCost)}</p>
-      <p><strong>Total pagado:</strong> ${formatClp(order.total)}</p>
-      ${order.nota ? `<p><strong>Nota:</strong> ${order.nota}</p>` : ""}
-    </div>
-  `;
+  const escape = (value: string) => value.replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
+  const html = '<pre style="white-space:pre-wrap;font-family:Arial,sans-serif">' + escape(text) + '</pre>';
 
   return { subject: `Nueva venta Eden - ${orderId}`, text, html };
 }
 
 export default factories.createCoreController('api::order.order', ({ strapi }) => ({
+
+  async confirmPayment(ctx) {
+    const documentId = String(ctx.params.documentId || "");
+    const token = ctx.request.body?.token;
+    if (!/^[a-zA-Z0-9_-]{1,128}$/.test(documentId) || typeof token !== "string" || !/^[a-zA-Z0-9_-]{1,256}$/.test(token)) return ctx.badRequest("Datos invalidos.");
+    const base = process.env.FLOW_API_BASE?.replace(/\/$/, "");
+    if (!base || !["https://www.flow.cl/api","https://sandbox.flow.cl/api","https://api.flow.cl"].includes(base) || !process.env.FLOW_API_KEY || !process.env.FLOW_SECRET_KEY) return ctx.throw(503, "Pago no configurado.");
+    const params = {apiKey: process.env.FLOW_API_KEY, token};
+    const source = Object.keys(params).sort().map(k => k + params[k]).join("");
+    const signature = createHmac("sha256", process.env.FLOW_SECRET_KEY).update(source).digest("hex");
+    const query = new URLSearchParams({...params, s:signature});
+    const response = await fetch(base + "/payment/getStatus?" + query, {signal:AbortSignal.timeout(15000),redirect:"error"});
+    if (!response.ok) return ctx.throw(502, "No se pudo verificar el pago.");
+    const payment = await response.json() as {status:number;commerceOrder:string;amount:number;currency:string};
+    await strapi.db.transaction(async ({ trx }) => {
+      const rows = await trx("orders").where({document_id:documentId}).forUpdate();
+      const order = rows.find(row => row.published_at) || rows[0];
+      if (!order || order.flow_token !== token || payment.commerceOrder !== order.commerce_order || Number(payment.amount) !== Number(order.total) || Number(order.total)<=0 || payment.currency !== "CLP" || Number(payment.status)!==2) ctx.throw(409,"El pago no coincide con el pedido.");
+      if (order.status_order !== "PAID") await trx("orders").where({document_id:documentId}).update({status_order:"PAID",paid_at:new Date()});
+    });
+    // A failed email returns an error, allowing the provider to retry. Payment remains paid.
+    return strapi.controller("api::order.order").sendSaleEmail(ctx, async () => {});
+  },
   async sendSaleEmail(ctx) {
     const documentId = String(ctx.params?.documentId || "");
 
@@ -124,6 +130,8 @@ export default factories.createCoreController('api::order.order', ({ strapi }) =
       return ctx.badRequest("Falta documentId");
     }
 
+    return strapi.db.transaction(async ({ trx }) => {
+    await trx("orders").where({document_id:documentId}).forUpdate();
     const order = await strapi.db.query("api::order.order").findOne({
       where: { documentId },
       populate: {
@@ -159,11 +167,9 @@ export default factories.createCoreController('api::order.order', ({ strapi }) =
 
     const sentAt = new Date().toISOString();
 
-    await strapi.db.query("api::order.order").update({
-      where: { documentId },
-      data: { saleEmailSentAt: sentAt },
-    });
+    await trx("orders").where({document_id:documentId}).update({sale_email_sent_at:sentAt});
 
     ctx.body = { ok: true, sentAt };
+    });
   },
 }));
