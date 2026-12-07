@@ -10,7 +10,10 @@ export default () => async (ctx,next) => {
  const path=ctx.path;
  if(/%|\\|\/\/|\/\.\.?\//.test(path))ctx.throw(400,"Ruta invalida.");
  const normal=path.replace(/\/+$/,"").toLowerCase();
- if(normal!==path && (normal.startsWith("/api")||normal.startsWith("/admin")))ctx.throw(400,"Ruta invalida.");
+ // Built admin bundles have case-sensitive hashed filenames. Keep strict checks
+ // for API/admin routes, but permit direct static bundle requests with mixed case.
+ const adminAsset = ctx.method === "GET" && /^\/admin\/[A-Za-z0-9_-]+\.(?:js|css|map|woff2?|ttf|svg|png|webp|ico)$/.test(path);
+ if(normal!==path && (normal.startsWith("/api")||normal.startsWith("/admin")) && !adminAsset)ctx.throw(400,"Ruta invalida.");
  if(normal.startsWith("/api/")) {
   // Block legacy query oracles even before upgrading the framework.
   const query=JSON.stringify(ctx.query||{}).toLowerCase();
