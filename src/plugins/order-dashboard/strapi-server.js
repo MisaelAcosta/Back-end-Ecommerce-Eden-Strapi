@@ -391,6 +391,9 @@ const updateOrderVersions = async (id, data) => {
 };
 
 module.exports = () => ({
+  policies: {
+    isSuperAdmin: (ctx) => Boolean(ctx.state.isAuthenticated && ctx.state.user?.roles?.some((role) => role.code === 'strapi-super-admin')),
+  },
   controllers: {
     orders: {
       async findPaid(ctx) {
@@ -694,7 +697,7 @@ module.exports = () => ({
           path: '/orders',
           handler: 'orders.findPaid',
           config: {
-            policies: ['admin::isAuthenticatedAdmin', (ctx) => Boolean(ctx.state.user?.roles?.some((role) => role.code === 'strapi-super-admin'))],
+            policies: ['admin::isAuthenticatedAdmin', 'plugin::order-dashboard.isSuperAdmin'],
           },
         },
         {
@@ -702,7 +705,7 @@ module.exports = () => ({
           path: '/orders/:id/complete-shipping',
           handler: 'orders.completeShipping',
           config: {
-            policies: ['admin::isAuthenticatedAdmin', (ctx) => Boolean(ctx.state.user?.roles?.some((role) => role.code === 'strapi-super-admin'))],
+            policies: ['admin::isAuthenticatedAdmin', 'plugin::order-dashboard.isSuperAdmin'],
           },
         },
         {
@@ -710,7 +713,7 @@ module.exports = () => ({
           path: '/orders/:id/completed',
           handler: 'orders.markCompleted',
           config: {
-            policies: ['admin::isAuthenticatedAdmin', (ctx) => Boolean(ctx.state.user?.roles?.some((role) => role.code === 'strapi-super-admin'))],
+            policies: ['admin::isAuthenticatedAdmin', 'plugin::order-dashboard.isSuperAdmin'],
           },
         },
         {
@@ -718,7 +721,7 @@ module.exports = () => ({
           path: '/warehouse',
           handler: 'warehouse.findInventory',
           config: {
-            policies: ['admin::isAuthenticatedAdmin', (ctx) => Boolean(ctx.state.user?.roles?.some((role) => role.code === 'strapi-super-admin'))],
+            policies: ['admin::isAuthenticatedAdmin', 'plugin::order-dashboard.isSuperAdmin'],
           },
         },
         {
@@ -726,7 +729,7 @@ module.exports = () => ({
           path: '/warehouse/:variantDocumentId',
           handler: 'warehouse.saveInventoryRow',
           config: {
-            policies: ['admin::isAuthenticatedAdmin', (ctx) => Boolean(ctx.state.user?.roles?.some((role) => role.code === 'strapi-super-admin'))],
+            policies: ['admin::isAuthenticatedAdmin', 'plugin::order-dashboard.isSuperAdmin'],
           },
         },
         {
@@ -734,7 +737,7 @@ module.exports = () => ({
           path: '/mailbox/recipients',
           handler: 'mailbox.findRecipients',
           config: {
-            policies: ['admin::isAuthenticatedAdmin', (ctx) => Boolean(ctx.state.user?.roles?.some((role) => role.code === 'strapi-super-admin'))],
+            policies: ['admin::isAuthenticatedAdmin', 'plugin::order-dashboard.isSuperAdmin'],
           },
         },
         {
@@ -742,7 +745,7 @@ module.exports = () => ({
           path: '/mailbox/send',
           handler: 'mailbox.sendCampaign',
           config: {
-            policies: ['admin::isAuthenticatedAdmin', (ctx) => Boolean(ctx.state.user?.roles?.some((role) => role.code === 'strapi-super-admin'))],
+            policies: ['admin::isAuthenticatedAdmin', 'plugin::order-dashboard.isSuperAdmin'],
           },
         },
         {
@@ -750,7 +753,7 @@ module.exports = () => ({
           path: '/metrics',
           handler: 'metrics.findSummary',
           config: {
-            policies: ['admin::isAuthenticatedAdmin', (ctx) => Boolean(ctx.state.user?.roles?.some((role) => role.code === 'strapi-super-admin'))],
+            policies: ['admin::isAuthenticatedAdmin', 'plugin::order-dashboard.isSuperAdmin'],
           },
         },
         {
@@ -758,7 +761,7 @@ module.exports = () => ({
           path: '/metrics/goals',
           handler: 'metrics.saveGoal',
           config: {
-            policies: ['admin::isAuthenticatedAdmin', (ctx) => Boolean(ctx.state.user?.roles?.some((role) => role.code === 'strapi-super-admin'))],
+            policies: ['admin::isAuthenticatedAdmin', 'plugin::order-dashboard.isSuperAdmin'],
           },
         },
       ],
