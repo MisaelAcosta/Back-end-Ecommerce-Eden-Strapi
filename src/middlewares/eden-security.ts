@@ -19,6 +19,28 @@ export default () => async (ctx,next) => {
   const query=JSON.stringify(ctx.query||{}).toLowerCase();
   if(/resetpasswordtoken|confirmationtoken|createdby|updatedby|publishedby|"where"|"password"|"lookup"/.test(query))ctx.throw(400,"Consulta no permitida.");
   const trusted=internal(ctx);
+  if(normal==="/api/auth/local/register" && ctx.method==="POST") {
+   const body=ctx.request.body || {};
+   const domain=String(body.email || "").trim().toLowerCase().split("@").pop() || "";
+   if(["example.com","example.org","example.net"].some((reserved)=>domain===reserved||domain.endsWith(`.${reserved}`)))ctx.throw(400,"Correo no permitido.");
+   const settings=await strapi.store({type:"plugin",name:"users-permissions"}).get({key:"advanced"}) as {email_confirmation?:boolean} | null;
+   if(settings?.email_confirmation!==true)ctx.throw(503,"Registro temporalmente no disponible.");
+   const secret=process.env.TURNSTILE_SECRET_KEY;
+   const token=body.turnstileToken;
+   if(!secret || typeof token!=="string" || token.length===0 || token.length>2048)ctx.throw(403,"No se pudo verificar la solicitud.");
+   const hostnames=(process.env.FRONTEND_URL || "http://localhost:3000").split(",").flatMap((url)=>{try{return [new URL(url.trim()).hostname];}catch{return [];}});
+   let valid=false;
+   try {
+    const response=await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify",{
+     method:"POST",headers:{"Content-Type":"application/json"},
+     body:JSON.stringify({secret,response:token}),signal:AbortSignal.timeout(8000),
+    });
+    const result=await response.json() as {success?:boolean;hostname?:string;action?:string};
+    valid=response.ok && result.success===true && result.action==="register" && !!result.hostname && hostnames.includes(result.hostname);
+   } catch { valid=false; }
+   if(!valid)ctx.throw(403,"No se pudo verificar la solicitud.");
+   const {username,email,password}=body;ctx.request.body={username,email,password};
+  }
   if(!trusted) {
    if(auth.has(normal)) {
 
